@@ -1478,7 +1478,6 @@ function updateExamStats() {
     if (totalQuestionsStat) totalQuestionsStat.textContent = String(totalQuestions);
     if (answeredQuestionsStat) answeredQuestionsStat.textContent = String(answeredCount);
     if (unansweredQuestionsStat) unansweredQuestionsStat.textContent = String(unansweredCount);
-    if (timeRemainingStat) timeRemainingStat.textContent = formatTimerDisplay(timeRemaining);
 }
 
 function renderQuestionPalette() {
@@ -1528,13 +1527,11 @@ const startBtn = document.getElementById('startbtn');
 const nextBtn = document.getElementById('nextBtn');
 const quitBtn = document.getElementById('quitBtn');
 const restartBtn = document.getElementById('restartBtn');
-const questionSlider = document.getElementById('questionSlider');
 const selectedClassDisplay = document.getElementById('selectedClassDisplay');
 const currentSubjectDisplay = document.getElementById('currentSubjectDisplay');
 const totalQuestionsStat = document.getElementById('totalQuestionsStat');
 const answeredQuestionsStat = document.getElementById('answeredQuestionsStat');
 const unansweredQuestionsStat = document.getElementById('unansweredQuestionsStat');
-const timeRemainingStat = document.getElementById('timeRemainingStat');
 const questionPalette = document.getElementById('questionPalette');
 const quizMessageEl = document.getElementById('quizMessage');
 const clearAnswerBtn = document.getElementById('clearAnswerBtn');
@@ -1845,16 +1842,6 @@ clearAnswerBtn.addEventListener('click', () => {
     updateExamStats();
     renderQuestionPalette();
     persistInProgressAttempt();
-});
-
-// Question slider navigation
-questionSlider.addEventListener('input', (e) => {
-    const targetQuestion = parseInt(e.target.value, 10) - 1;
-    if (!Number.isNaN(targetQuestion) && targetQuestion !== currentQuestion && targetQuestion >= 0 && targetQuestion < currentQuiz.length) {
-        currentQuestion = targetQuestion;
-        displayQuestion();
-        persistInProgressAttempt();
-    }
 });
 
 // ============================================
@@ -2477,10 +2464,6 @@ function displayQuestion() {
     updateExamStats();
     renderQuestionPalette();
 
-    // Sync slider
-    questionSlider.value = currentQuestion + 1;
-    questionSlider.max = currentQuiz.length;
-
     const optionsContainer = document.getElementById('options');
     optionsContainer.innerHTML = '';
 
@@ -2570,6 +2553,7 @@ async function finishQuiz() {
 
     calculateScore();
     let resultStatus = 'Exam submission successful.';
+    const saveStatus = document.getElementById('saveStatus');
     completedAttemptStored = false;
     try {
         await saveCompletedAttempt();
@@ -2578,7 +2562,8 @@ async function finishQuiz() {
         console.error('Unable to submit the exam to Firestore:', error);
         resultStatus = `Unable to submit your result to the shared database. ${error.message || 'Please contact an administrator.'}`;
     }
-    document.getElementById('saveStatus').textContent = resultStatus;
+    saveStatus.textContent = resultStatus;
+    saveStatus.classList.toggle('save-status--error', !completedAttemptStored);
     restartBtn.disabled = false;
     resultsScreen.classList.toggle('results-hidden', !cbtSettings.allowResults);
     toggleReviewBtn.hidden = !cbtSettings.allowAnswerReview;

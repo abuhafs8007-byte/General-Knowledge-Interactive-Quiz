@@ -176,25 +176,6 @@ select:focus {
     white-space: nowrap;
 }
 
-.question-jump {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    margin-bottom: 20px;
-}
-
-.question-jump label {
-    font-size: 14px;
-    font-weight: 600;
-    color: #333;
-    white-space: nowrap;
-    min-width: 130px;
-}
-
-.question-jump input[type="number"] {
-    width: 120px;
-}
-
 .progress-bar-container {
     width: 100%;
     margin: 0 auto 0.5em auto;
@@ -222,7 +203,7 @@ select:focus {
     color: #667eea;
     font-weight: 600;
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto auto minmax(0, 1fr);
     align-items: center;
     gap: 12px;
 }
@@ -230,6 +211,10 @@ select:focus {
 .progress-item {
     color: #667eea;
     font-weight: 600;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .progress-question {
@@ -242,6 +227,8 @@ select:focus {
 
 .progress-student {
     text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 #studentNameDisplay {
@@ -379,10 +366,9 @@ select:focus {
 }
 
 .exam-stats {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
-    justify-content: space-between;
     padding: 10px 12px;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
@@ -390,6 +376,10 @@ select:focus {
     color: #334155;
     font-size: 0.8rem;
     margin-bottom: 20px;
+}
+
+.exam-stats > span {
+    text-align: center;
 }
 
 .exam-stats strong {
@@ -858,6 +848,10 @@ input[type="radio"] + label {
     font-weight: 600;
 }
 
+.save-status--error {
+    color: #b91c1c;
+}
+
 .results-hidden .score-display,
 .results-hidden .score-message,
 .results-hidden .results-details {
@@ -1129,7 +1123,6 @@ input[type="radio"] + label {
 .container.theme-dark .exam-stats,
 .container.theme-dark .timer,
 .container.theme-dark .timer-label,
-.container.theme-dark .question-jump label,
 .container.theme-dark .progress-item {
     color: #e5e7eb;
 }
@@ -1140,6 +1133,10 @@ input[type="radio"] + label {
 .container.theme-dark .score-message,
 .container.theme-dark .result-label {
     color: #cbd5e1;
+}
+
+.container.theme-dark .save-status--error {
+    color: #fca5a5;
 }
 
 .container.theme-dark input[type="text"],
@@ -1753,26 +1750,6 @@ body.exam-active .question-navigation {
     overflow: hidden;
 }
 
-body.exam-active .question-jump {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 82px;
-    align-items: center;
-    gap: 8px;
-    margin: 0;
-}
-
-body.exam-active .question-jump label {
-    min-width: 0;
-    margin: 0;
-    font-size: 0.88rem;
-    white-space: normal;
-}
-
-body.exam-active .question-jump input[type="number"] {
-    width: 100%;
-    min-height: 40px;
-}
-
 body.exam-active .question-palette {
     flex: 0 1 auto;
     align-content: start;
@@ -1958,14 +1935,15 @@ body.exam-active .container.theme-dark .nav-buttons {
     }
 
     body.exam-active .progress {
-        grid-template-columns: 1fr auto;
-        gap: 6px;
-        font-size: 0.9rem;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.3fr);
+        gap: 4px;
+        font-size: 0.7rem;
     }
 
     body.exam-active .progress-student {
-        grid-column: 1 / -1;
-        text-align: left;
+        grid-column: auto;
+        text-align: right;
     }
 
     body.exam-active .exam-meta {
@@ -1986,9 +1964,10 @@ body.exam-active .container.theme-dark .nav-buttons {
     }
 
     body.exam-active .exam-stats {
-        justify-content: flex-start;
-        gap: 6px 12px;
-        font-size: 0.75rem;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 4px;
+        padding: 6px 4px;
+        font-size: 0.65rem;
     }
 
     body.exam-active .question-container {
@@ -2008,11 +1987,6 @@ body.exam-active .container.theme-dark .nav-buttons {
 
     body.exam-active .exam-controls {
         gap: 8px;
-    }
-
-    body.exam-active .question-jump {
-        grid-template-columns: minmax(0, 1fr) 90px;
-        margin-bottom: 8px;
     }
 
     body.exam-active .question-text {
