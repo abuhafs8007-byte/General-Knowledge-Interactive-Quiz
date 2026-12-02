@@ -1627,8 +1627,8 @@ body.exam-active .quiz-header {
     grid-area: header;
     min-width: 0;
     margin: 0;
-    padding: 0 132px 3px 0;
-    gap: 2px;
+    padding: 0 60px 8px 0;
+    gap: 5px;
 }
 
 body.exam-active .progress {
@@ -1637,7 +1637,7 @@ body.exam-active .progress {
 
 body.exam-active .exam-meta {
     margin: 0;
-    gap: 6px;
+    gap: 8px;
 }
 
 body.exam-active .timer {
@@ -1656,7 +1656,7 @@ body.exam-active .subject-badge strong {
 
 body.exam-active .exam-stats {
     margin: 0;
-    padding: 4px 8px;
+    padding: 6px 8px;
     gap: 4px 10px;
     font-size: 0.7rem;
 }
@@ -1672,7 +1672,7 @@ body.exam-active .progress-bar-container {
 
 body.exam-active .subject-badge,
 body.exam-active .timer-wrapper {
-    padding: 4px 8px;
+    padding: 6px 8px;
 }
 
 body.exam-active .question-container {

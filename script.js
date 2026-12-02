@@ -1544,7 +1544,7 @@ const studentInterface = document.querySelector('.container');
 function setStudentTheme(theme, persist = false) {
     const isDark = theme === 'dark';
     studentInterface.classList.toggle('theme-dark', isDark);
-    themeToggle.textContent = isDark ? '☀ Light mode' : '☾ Dark mode';
+    themeToggle.textContent = isDark ? '☀' : '☾';
     themeToggle.setAttribute('aria-label', `Switch to ${isDark ? 'light' : 'dark'} mode`);
     themeToggle.setAttribute('aria-pressed', String(isDark));
 
