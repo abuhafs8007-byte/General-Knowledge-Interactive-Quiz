@@ -1008,6 +1008,7 @@ let currentStudentKey = '';
 let currentStudentClass = '';
 let studentVerified = false;
 let currentAttemptId = '';
+let completedAttemptStored = false;
 let visitedQuestions = [];
 let studentCatalogLoadError = null;
 let startQuizInProgress = false;
@@ -1045,6 +1046,7 @@ const defaultCbtSettings = {
     numberOfQuestions: 40,
     passingScore: 50,
     allowResults: true,
+    allowAnswerReview: false,
     examInstructions: 'Read each question carefully and choose one answer.'
 };
 
@@ -1078,6 +1080,7 @@ function makeDefaultSubjects() {
 
 function normalizeCbtSettings(settings) {
     cbtSettings = { ...defaultCbtSettings, ...(settings || {}) };
+    cbtSettings.allowAnswerReview = cbtSettings.allowAnswerReview === true;
     if (!Number.isInteger(Number(cbtSettings.defaultDuration)) || Number(cbtSettings.defaultDuration) < 1 || Number(cbtSettings.defaultDuration) > 300) {
         cbtSettings.defaultDuration = defaultCbtSettings.defaultDuration;
     }
@@ -1671,12 +1674,34 @@ function persistInProgressAttempt() {
     cbtResults = cbtResults.map(entry => entry.id === currentAttemptId ? updated : entry);
 }
 
+function buildAttemptReviewSnapshot() {
+    const questions = currentQuiz.map(question => {
+        const displayedOptions = question.shuffledOptions ||
+            question.opts.map((option, originalIndex) => ({ option, originalIndex }));
+        const correctIndex = displayedOptions.findIndex(option => option.originalIndex === question.ans);
+        return {
+            q: question.q,
+            opts: displayedOptions.map(option => option.option),
+            ans: correctIndex >= 0 ? correctIndex : question.ans
+        };
+    });
+    const answers = selectedAnswers.map((answer, questionIndex) => {
+        if (answer === null || answer === undefined) return null;
+        const displayedOptions = currentQuiz[questionIndex]?.shuffledOptions;
+        if (!displayedOptions) return answer;
+        const selectedIndex = displayedOptions.findIndex(option => option.originalIndex === answer);
+        return selectedIndex >= 0 ? selectedIndex : answer;
+    });
+    return { questions, answers };
+}
+
 async function saveCompletedAttempt() {
     const totalQuestions = currentQuiz.length;
     const timeTaken = Math.max(0, Math.floor((Date.now() - startTime) / 1000));
     const answeredCount = selectedAnswers.filter(answer => answer !== null && answer !== undefined).length;
     const subject = getSubjectSettings(selectedTopic);
     const completedAt = new Date().toISOString();
+    const reviewSnapshot = buildAttemptReviewSnapshot();
     const record = {
         ...(cbtAttempts.find(attempt => attempt.id === currentAttemptId) || {}),
         id: currentAttemptId,
@@ -1695,8 +1720,8 @@ async function saveCompletedAttempt() {
         totalQuestions,
         answeredCount,
         unansweredCount: totalQuestions - answeredCount,
-        answers: selectedAnswers.slice(),
-        questions: currentQuiz.map(({ q, opts, ans }) => ({ q, opts, ans })),
+        answers: reviewSnapshot.answers,
+        questions: reviewSnapshot.questions,
         status: 'Completed',
         timeUsed: `${String(Math.floor(timeTaken / 60)).padStart(2, '0')}:${String(timeTaken % 60).padStart(2, '0')}`,
         timestamp: completedAt,
@@ -1724,7 +1749,9 @@ async function saveCompletedAttempt() {
         timestamp: record.timestamp,
         dateStarted: record.dateStarted,
         dateCompleted: record.dateCompleted,
-        durationMinutes: record.durationMinutes
+        durationMinutes: record.durationMinutes,
+        questions: record.questions,
+        answers: record.answers
     };
     await firebase.setDocument('cbtAttempts', record.id, cloudRecord);
     cbtAttempts = cbtAttempts.filter(attempt => attempt.id !== record.id).concat(record);
@@ -2370,6 +2397,7 @@ async function startQuiz() {
 
     timeRemaining = getClassSubjectTimer(selectedTopic, currentStudentClass) * 60;
     currentAttemptId = `attempt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    completedAttemptStored = false;
     const now = new Date().toISOString();
     const pendingAttempt = {
         id: currentAttemptId,
@@ -2408,6 +2436,10 @@ async function startQuiz() {
     selectedClassDisplay.textContent = currentStudentClass;
     displayQuestion();
     document.getElementById('studentNameDisplay').textContent = studentName;
+    toggleReviewBtn.hidden = !cbtSettings.allowAnswerReview;
+    toggleReviewBtn.disabled = false;
+    toggleReviewBtn.textContent = 'Review Answers';
+    quizReview.hidden = true;
 }
 function startTimer() {
     const timerEl = document.getElementById('timer');
@@ -2454,7 +2486,7 @@ function displayQuestion() {
 
     const shuffledOptions = question.shuffledOptions || question.opts.map((option, index) => ({ option, originalIndex: index }));
 
-    shuffledOptions.forEach(({ option, originalIndex }) => {
+    shuffledOptions.forEach(({ option, originalIndex }, displayIndex) => {
         const optionWrapper = document.createElement('label');
         optionWrapper.className = 'option';
 
@@ -2481,9 +2513,14 @@ function displayQuestion() {
         });
 
         const textSpan = document.createElement('span');
+        textSpan.className = 'option-text';
         textSpan.textContent = option;
+        const optionLabel = document.createElement('span');
+        optionLabel.className = 'option-label';
+        optionLabel.textContent = String.fromCharCode(65 + displayIndex);
 
         optionWrapper.appendChild(radio);
+        optionWrapper.appendChild(optionLabel);
         optionWrapper.appendChild(textSpan);
 
         optionsContainer.appendChild(optionWrapper);
@@ -2533,8 +2570,10 @@ async function finishQuiz() {
 
     calculateScore();
     let resultStatus = 'Exam submission successful.';
+    completedAttemptStored = false;
     try {
         await saveCompletedAttempt();
+        completedAttemptStored = true;
     } catch (error) {
         console.error('Unable to submit the exam to Firestore:', error);
         resultStatus = `Unable to submit your result to the shared database. ${error.message || 'Please contact an administrator.'}`;
@@ -2542,6 +2581,10 @@ async function finishQuiz() {
     document.getElementById('saveStatus').textContent = resultStatus;
     restartBtn.disabled = false;
     resultsScreen.classList.toggle('results-hidden', !cbtSettings.allowResults);
+    toggleReviewBtn.hidden = !cbtSettings.allowAnswerReview;
+    toggleReviewBtn.disabled = false;
+    toggleReviewBtn.textContent = 'Review Answers';
+    quizReview.hidden = true;
     showScreen('results');
 
     antiCheatSystem.cleanup();
@@ -2660,6 +2703,7 @@ function restartQuiz() {
     examSubmitted = false;
     examStarted = false;
     currentAttemptId = '';
+    completedAttemptStored = false;
     document.body.style.pointerEvents = ''; // Unlock interaction
 
     currentQuiz = [];
@@ -2701,6 +2745,7 @@ function showScreen(screen) {
     if (screen === 'start') startScreen.classList.add('active');
     else if (screen === 'quiz') quizScreen.classList.add('active');
     else if (screen === 'results') resultsScreen.classList.add('active');
+    document.body.classList.toggle('exam-active', screen === 'quiz');
 
 }
 
@@ -2789,61 +2834,86 @@ const toggleReviewBtn = document.getElementById('toggleReviewBtn');
 const quizReview = document.getElementById('quizReview');
 
 toggleReviewBtn.addEventListener('click', () => {
-    const isVisible = quizReview.style.display === 'block';
-    if (!isVisible) {
-        renderQuizReview();
-        quizReview.style.display = 'block';
-        toggleReviewBtn.textContent = '⬆ Hide Question Review ⬆';
-    } else {
-        quizReview.style.display = 'none';
-        toggleReviewBtn.textContent = '⬇ Show Question Review ⬇';
-    }
+    void toggleAnswerReview();
 });
 
+async function toggleAnswerReview() {
+    if (!cbtSettings.allowAnswerReview || !examSubmitted) return;
+    if (!quizReview.hidden) {
+        quizReview.hidden = true;
+        toggleReviewBtn.textContent = 'Review Answers';
+        return;
+    }
 
-function renderQuizReview() {
-    quizReview.innerHTML = ''; // Clear previous content
+    toggleReviewBtn.disabled = true;
+    toggleReviewBtn.textContent = 'Loading answers…';
+    try {
+        const review = completedAttemptStored
+            ? await (await window.cbtFirebaseReady).getAttemptReview(currentStudentId, currentAttemptId)
+            : buildAttemptReviewSnapshot();
+        renderQuizReview(review);
+        quizReview.hidden = false;
+        toggleReviewBtn.textContent = 'Hide Answers';
+        quizReview.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (error) {
+        console.error('Unable to load the submitted answer review:', error);
+        document.getElementById('saveStatus').textContent =
+            `Unable to load answer review. ${error.message || 'Please try again later.'}`;
+        toggleReviewBtn.textContent = 'Review Answers';
+    } finally {
+        toggleReviewBtn.disabled = false;
+    }
+}
 
-    currentQuiz.forEach((question, qIndex) => {
+function renderQuizReview(review) {
+    const questions = Array.isArray(review.questions) ? review.questions : [];
+    const answers = Array.isArray(review.answers) ? review.answers : [];
+    const counts = { correct: 0, incorrect: 0, unanswered: 0 };
+    quizReview.replaceChildren();
+
+    questions.forEach((question, qIndex) => {
+        const selected = answers[qIndex];
+        const wasAnswered = selected !== null && selected !== undefined;
+        if (!wasAnswered) counts.unanswered += 1;
+        else if (selected === question.ans) counts.correct += 1;
+        else counts.incorrect += 1;
+    });
+
+    const summary = document.createElement('p');
+    summary.className = 'review-summary';
+    summary.textContent = `Correct: ${counts.correct} · Incorrect: ${counts.incorrect} · Unanswered: ${counts.unanswered}`;
+    quizReview.appendChild(summary);
+
+    questions.forEach((question, qIndex) => {
         const questionWrapper = document.createElement('div');
         questionWrapper.className = 'review-question';
-        questionWrapper.style.marginBottom = '15px';
-        questionWrapper.style.padding = '8px';
-        questionWrapper.style.borderRadius = '5px';
 
         const questionTitle = document.createElement('div');
         questionTitle.textContent = `${qIndex + 1}. ${question.q}`;
-        questionTitle.style.fontWeight = '500';
-        questionTitle.style.marginBottom = '6px';
+        questionTitle.className = 'review-question-title';
         questionWrapper.appendChild(questionTitle);
 
-        const selected = selectedAnswers[qIndex];
         const correct = question.ans;
         const wasAnswered = selected !== null && selected !== undefined;
         const statusText = wasAnswered && selected === correct ? 'Correct' : wasAnswered ? 'Incorrect' : 'Unanswered';
+        questionWrapper.classList.add(wasAnswered ? (selected === correct ? 'review-correct' : 'review-incorrect') : 'review-unanswered');
         const statusBadge = document.createElement('div');
         statusBadge.className = `review-status ${wasAnswered && selected === correct ? 'correct' : wasAnswered ? 'incorrect' : 'unanswered'}`;
         statusBadge.textContent = statusText;
         questionWrapper.appendChild(statusBadge);
 
+        const selectedText = document.createElement('p');
+        selectedText.className = 'review-answer-summary';
+        selectedText.textContent = `Your answer: ${wasAnswered ? `${String.fromCharCode(65 + selected)}. ${question.opts[selected]}` : 'Not answered'}`;
+        questionWrapper.appendChild(selectedText);
+
         question.opts.forEach((option, oIndex) => {
             const optionDiv = document.createElement('div');
-            optionDiv.className = 'review-option';
-            optionDiv.textContent = option;
-            optionDiv.style.padding = '4px 8px';
-            optionDiv.style.borderRadius = '4px';
-            optionDiv.style.marginBottom = '3px';
-            optionDiv.style.fontSize = '0.95rem';
-            optionDiv.style.transition = 'background 0.3s';
-
-            if (oIndex === correct) {
-                optionDiv.classList.add('correct');
-                optionDiv.style.fontWeight = '500';
-            }
-
-            if (wasAnswered && oIndex === selected && selected !== correct) {
-                optionDiv.classList.add('incorrect');
-            }
+            const isCorrect = oIndex === correct;
+            const isSelected = wasAnswered && oIndex === selected;
+            optionDiv.className = `review-option${isCorrect ? ' correct' : ''}${isSelected && !isCorrect ? ' incorrect' : ''}`;
+            const label = `${String.fromCharCode(65 + oIndex)}. ${option}`;
+            optionDiv.textContent = `${label}${isSelected ? ' — Your answer' : ''}${isCorrect ? `${isSelected ? ' · ' : ' — '}Correct answer` : ''}`;
 
             questionWrapper.appendChild(optionDiv);
         });

@@ -12,6 +12,9 @@ let studentSearch = '';
 let questionSearch = '';
 let questionSubjectFilter = '';
 let resultFilters = { search: '', student: '', className: '', subject: '', status: '' };
+let attemptFilters = { search: '', className: '', subject: '', status: '', dateFrom: '', dateTo: '' };
+let attemptPage = 1;
+const attemptPageSize = 25;
 let adminStorageError = false;
 let adminImportState = null;
 
@@ -542,6 +545,7 @@ function renderQuestions() {
         <div class="admin-section-actions">
             <button class="admin-light-button" type="button" data-action="download-question-template">Download Question Template</button>
             <button class="admin-light-button" type="button" data-action="import-questions">Import Questions</button>
+            <button class="admin-danger-button" type="button" data-action="delete-all-questions">Delete All Questions</button>
             <button class="admin-primary-button" type="button" data-action="new-question">Add Question</button>
         </div></div>
         <div class="admin-toolbar">
@@ -610,24 +614,73 @@ function renderSubjects() {
         }).join('')}</tbody></table></div>`;
 }
 
+function attemptDateKey(attempt) {
+    const value = attempt.dateCompleted || attempt.timestamp || attempt.dateStarted;
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 function renderAttempts() {
-    const attempts = window.cbtApp.attempts.slice().sort((a, b) =>
-        String(b.dateCompleted || b.dateStarted || '').localeCompare(String(a.dateCompleted || a.dateStarted || ''))
+    const allAttempts = window.cbtApp.attempts;
+    const classes = [...new Set(allAttempts.map(attempt => attempt.className || attempt.class).filter(Boolean))].sort();
+    const subjects = [...new Map(allAttempts
+        .filter(attempt => attempt.subjectId || attempt.subjectName || attempt.subject)
+        .map(attempt => [
+            attempt.subjectId || attempt.subjectName || attempt.subject,
+            { id: attempt.subjectId || attempt.subjectName || attempt.subject, name: attempt.subjectName || attempt.subject || attempt.subjectId }
+        ])).values()].sort((a, b) => a.name.localeCompare(b.name));
+    const statuses = [...new Set(allAttempts.map(attempt => attempt.status).filter(Boolean))].sort();
+    const filteredAttempts = allAttempts.filter(attempt => {
+        const searchText = `${attempt.studentName || attempt.name || ''} ${attempt.studentId || ''}`.toLowerCase();
+        const recordDate = attemptDateKey(attempt);
+        return (!attemptFilters.search || searchText.includes(attemptFilters.search.toLowerCase())) &&
+            (!attemptFilters.className || (attempt.className || attempt.class) === attemptFilters.className) &&
+            (!attemptFilters.subject || (attempt.subjectId || attempt.subjectName || attempt.subject) === attemptFilters.subject) &&
+            (!attemptFilters.status || attempt.status === attemptFilters.status) &&
+            (!attemptFilters.dateFrom || (recordDate && recordDate >= attemptFilters.dateFrom)) &&
+            (!attemptFilters.dateTo || (recordDate && recordDate <= attemptFilters.dateTo));
+    }).sort((a, b) =>
+        String(b.dateCompleted || b.timestamp || b.dateStarted || '').localeCompare(String(a.dateCompleted || a.timestamp || a.dateStarted || ''))
     );
-    return `<div class="admin-section-heading"><div><h2>Attempts</h2><p>Completed submissions shared through Firestore. Active attempts are not saved.</p></div></div>
+    const pageCount = Math.max(1, Math.ceil(filteredAttempts.length / attemptPageSize));
+    attemptPage = Math.min(attemptPage, pageCount);
+    const startIndex = (attemptPage - 1) * attemptPageSize;
+    const attempts = filteredAttempts.slice(startIndex, startIndex + attemptPageSize);
+    const firstRecord = filteredAttempts.length ? startIndex + 1 : 0;
+    const lastRecord = Math.min(startIndex + attemptPageSize, filteredAttempts.length);
+    return `<div class="admin-section-heading"><div><h2>Attempts</h2><p>All saved examination attempt records, including completed and in-progress records.</p></div>
+        <div class="admin-section-actions"><button class="admin-danger-button" type="button" data-action="delete-all-attempts">Delete All Attempts</button></div></div>
+        <p class="admin-delete-warning">Deleting attempts permanently removes all saved attempt records, including records outside the current filters or page. This platform uses the same Firestore records for results, so their associated result history will also be removed. Student, question, subject, settings, and administrator records are not deleted.</p>
+        <div class="admin-filter-grid">
+            <input data-attempt-filter="search" value="${escapeAdminText(attemptFilters.search)}" placeholder="Search student name or ID">
+            <select data-attempt-filter="className"><option value="">All classes</option>${classes.map(className => `<option value="${escapeAdminText(className)}" ${attemptFilters.className === className ? 'selected' : ''}>${escapeAdminText(className)}</option>`).join('')}</select>
+            <select data-attempt-filter="subject"><option value="">All subjects</option>${subjects.map(subject => `<option value="${escapeAdminText(subject.id)}" ${attemptFilters.subject === subject.id ? 'selected' : ''}>${escapeAdminText(subject.name)}</option>`).join('')}</select>
+            <select data-attempt-filter="status"><option value="">All statuses</option>${statuses.map(status => `<option value="${escapeAdminText(status)}" ${attemptFilters.status === status ? 'selected' : ''}>${escapeAdminText(status)}</option>`).join('')}</select>
+            <label class="admin-date-filter">From date<input data-attempt-filter="dateFrom" type="date" value="${escapeAdminText(attemptFilters.dateFrom)}"></label>
+            <label class="admin-date-filter">To date<input data-attempt-filter="dateTo" type="date" value="${escapeAdminText(attemptFilters.dateTo)}"></label>
+            <button type="button" class="admin-light-button" data-action="reset-attempt-filters">Reset Filters</button>
+        </div>
+        <p class="admin-muted" aria-live="polite">Showing ${firstRecord}–${lastRecord} of ${filteredAttempts.length} matching attempts (${allAttempts.length} total records).</p>
         <div class="admin-table-wrap"><table><thead><tr><th>Student ID</th><th>Student</th><th>Class</th><th>Subject</th><th>Status</th><th>Score</th><th>Date</th><th>Time used</th><th>Actions</th></tr></thead>
         <tbody>${attempts.length ? attempts.map(attempt => `<tr>
-            <td>${escapeAdminText(attempt.studentId || '--')}</td><td>${escapeAdminText(attempt.studentName)}</td><td>${escapeAdminText(attempt.className)}</td>
-            <td>${escapeAdminText(attempt.subjectName || attempt.subjectId)}</td>
-            <td>${escapeAdminText(attempt.status)}</td><td>${Number(attempt.score) || 0}/${Number(attempt.totalQuestions) || 0}</td>
-            <td>${escapeAdminText(formatAdminDate(attempt.dateCompleted || attempt.dateStarted))}</td>
+            <td>${escapeAdminText(attempt.studentId || '--')}</td><td>${escapeAdminText(attempt.studentName || attempt.name || '--')}</td><td>${escapeAdminText(attempt.className || attempt.class || '--')}</td>
+            <td>${escapeAdminText(attempt.subjectName || attempt.subjectId || attempt.subject || '--')}</td>
+            <td>${escapeAdminText(attempt.status || '--')}</td><td>${Number(attempt.score) || 0}/${Number(attempt.totalQuestions) || 0}</td>
+            <td>${escapeAdminText(formatAdminDate(attempt.dateCompleted || attempt.timestamp || attempt.dateStarted))}</td>
             <td>${escapeAdminText(attempt.timeUsed || '--')}</td><td class="admin-actions">
                 <button data-action="attempt-view" data-id="${escapeAdminText(attempt.id)}">View</button>
                 <button data-action="attempt-reset" data-id="${escapeAdminText(attempt.id)}">Reset</button>
                 <button data-action="attempt-complete" data-id="${escapeAdminText(attempt.id)}">Mark completed</button>
                 <button data-action="attempt-edit" data-id="${escapeAdminText(attempt.id)}">Edit score</button>
                 <button class="danger" data-action="attempt-delete" data-id="${escapeAdminText(attempt.id)}">Delete</button>
-            </td></tr>`).join('') : '<tr><td colspan="9" class="admin-empty">No attempts have been recorded.</td></tr>'}</tbody></table></div>`;
+            </td></tr>`).join('') : '<tr><td colspan="9" class="admin-empty">No attempts match these filters.</td></tr>'}</tbody></table></div>
+        <div class="admin-pagination" aria-label="Attempt table pagination">
+            <button type="button" class="admin-light-button" data-action="attempt-page" data-page="${attemptPage - 1}" ${attemptPage <= 1 ? 'disabled' : ''}>Previous</button>
+            <span>Page ${attemptPage} of ${pageCount}</span>
+            <button type="button" class="admin-light-button" data-action="attempt-page" data-page="${attemptPage + 1}" ${attemptPage >= pageCount ? 'disabled' : ''}>Next</button>
+        </div>`;
 }
 
 function renderResults() {
@@ -669,6 +722,7 @@ function renderSettings() {
             <label>Passing score (%)<input name="passingScore" type="number" min="0" max="100" value="${escapeAdminText(settings.passingScore)}" required></label>
             <label>Exam instructions<textarea name="examInstructions" rows="4">${escapeAdminText(settings.examInstructions)}</textarea></label>
             <label class="admin-check-label"><input name="allowResults" type="checkbox" ${settings.allowResults ? 'checked' : ''}> Show results to students after submission</label>
+            <label class="admin-check-label"><input name="allowAnswerReview" type="checkbox" ${settings.allowAnswerReview ? 'checked' : ''}> Allow Students to Review Their Answers</label>
             <button class="admin-primary-button" type="submit">Save Settings</button>
         </form>
         <div class="admin-security-note">Administrator access is limited to the authorized Firebase email account.</div>`;
@@ -792,6 +846,51 @@ async function removeAttempt(attemptId) {
     return saveAdminData('results');
 }
 
+async function deleteAllAttempts(button) {
+    if (!adminLoggedIn || !firebaseAuthUser || firebaseAuthUser.uid !== adminFirebaseUid) {
+        return showAdminNotice('Administrator authentication is required to delete attempts.', true);
+    }
+
+    const attemptCount = window.cbtApp.attempts.length;
+    if (!attemptCount) return showAdminNotice('There are no attempt records to delete.');
+    const confirmed = confirm(
+        `Permanently delete all ${attemptCount} saved examination attempt records, including records hidden by filters or pagination?\n\n` +
+        'In this platform, results are the same Firestore records as attempts, so associated result history will also be deleted. Student, question, subject, settings, and administrator records will remain.'
+    );
+    if (!confirmed) return;
+
+    button.disabled = true;
+    window.cbtApp.attempts = [];
+    window.cbtApp.results = [];
+    if (!await saveAdminData('attempts')) {
+        let refreshError = null;
+        try {
+            await window.cbtApp.loadAdminData();
+        } catch (error) {
+            console.error('Unable to refresh attempts after the delete operation failed:', error);
+            refreshError = error;
+        }
+        renderAdminPage();
+        showAdminNotice(
+            refreshError
+                ? `Attempt deletion could not be confirmed, and current records could not be refreshed. ${formatFirebaseError(refreshError)}`
+                : 'Could not delete all attempts. The administrator panel has been refreshed with the records currently in Firestore.',
+            true
+        );
+        return;
+    }
+
+    try {
+        await window.cbtApp.loadAdminData();
+        renderAdminPage();
+        showAdminNotice(`Deleted all ${attemptCount} attempt records. Student and administrator records remain intact.`);
+    } catch (error) {
+        console.error('Attempts were deleted, but refreshed administrator data could not be loaded:', error);
+        renderAdminPage();
+        showAdminNotice(`Attempts were deleted, but the refreshed table could not be loaded. ${formatFirebaseError(error)}`, true);
+    }
+}
+
 function buildResultFromAttempt(attempt) {
     return {
         ...attempt,
@@ -829,6 +928,50 @@ adminRoot.addEventListener('click', async event => {
         adminSection = button.dataset.section;
         const layout = button.closest('.admin-layout');
         if (layout) layout.classList.remove('sidebar-open');
+        renderAdminPage();
+        return;
+    }
+    if (action === 'delete-all-attempts') {
+        await deleteAllAttempts(button);
+        return;
+    }
+    if (action === 'delete-all-questions') {
+        if (!adminLoggedIn || !firebaseAuthUser || firebaseAuthUser.uid !== adminFirebaseUid) {
+            return showAdminNotice('Administrator authentication is required to delete questions.', true);
+        }
+        const questionCount = allQuestions().length;
+        if (!questionCount) return showAdminNotice('There are no question records to delete.');
+        if (!confirm(`Permanently delete all ${questionCount} questions across every subject and class? Student records, attempts, results, subjects, settings, and administrator accounts will remain.`)) return;
+        const questionGroupSnapshots = Object.entries(window.cbtApp.questions).map(([subjectId, levels]) =>
+            [subjectId, Object.entries(levels || {})]
+        );
+        Object.keys(window.cbtApp.questions).forEach(subjectId => {
+            Object.keys(window.cbtApp.questions[subjectId] || {}).forEach(difficulty => {
+                window.cbtApp.questions[subjectId][difficulty] = [];
+            });
+        });
+        if (!await saveAdminData('questions')) {
+            questionGroupSnapshots.forEach(([subjectId, levels]) => {
+                levels.forEach(([difficulty, questions]) => {
+                    window.cbtApp.questions[subjectId][difficulty] = questions;
+                });
+            });
+            window.cbtApp.refreshStudentSubjects();
+            return;
+        }
+        window.cbtApp.refreshStudentSubjects();
+        renderAdminPage();
+        showAdminNotice(`Deleted all ${questionCount} question records.`);
+        return;
+    }
+    if (action === 'reset-attempt-filters') {
+        attemptFilters = { search: '', className: '', subject: '', status: '', dateFrom: '', dateTo: '' };
+        attemptPage = 1;
+        renderAdminPage();
+        return;
+    }
+    if (action === 'attempt-page') {
+        attemptPage = Math.max(1, Number(button.dataset.page) || 1);
         renderAdminPage();
         return;
     }
@@ -1155,6 +1298,14 @@ adminRoot.addEventListener('input', event => {
         const replacement = adminRoot.querySelector('[data-result-filter="search"]');
         replacement.focus();
         replacement.setSelectionRange(cursor, cursor);
+    } else if (target.dataset.attemptFilter === 'search') {
+        attemptFilters.search = target.value;
+        attemptPage = 1;
+        const cursor = target.selectionStart;
+        renderAdminPage();
+        const replacement = adminRoot.querySelector('[data-attempt-filter="search"]');
+        replacement.focus();
+        replacement.setSelectionRange(cursor, cursor);
     }
 });
 
@@ -1166,6 +1317,11 @@ adminRoot.addEventListener('change', event => {
     }
     if (target.dataset.resultFilter && target.dataset.resultFilter !== 'search') {
         resultFilters[target.dataset.resultFilter] = target.value;
+        renderAdminPage();
+    }
+    if (target.dataset.attemptFilter && target.dataset.attemptFilter !== 'search') {
+        attemptFilters[target.dataset.attemptFilter] = target.value;
+        attemptPage = 1;
         renderAdminPage();
     }
 });
@@ -1322,6 +1478,7 @@ adminRoot.addEventListener('submit', async event => {
             numberOfQuestions,
             passingScore,
             allowResults: values.get('allowResults') === 'on',
+            allowAnswerReview: values.get('allowAnswerReview') === 'on',
             examInstructions: String(values.get('examInstructions')).trim()
         };
         if (!await saveAdminData('settings')) return;

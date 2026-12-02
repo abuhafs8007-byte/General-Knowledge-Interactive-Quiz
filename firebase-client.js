@@ -31,11 +31,13 @@ async function initializeFirebaseClient() {
             { initializeApp },
             { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut },
             { collection, deleteDoc, doc, getDoc, getDocs, getFirestore, setDoc, writeBatch },
+            { getFunctions, httpsCallable },
             { initializeAppCheck, ReCaptchaV3Provider }
         ] = await Promise.all([
             import(`https://www.gstatic.com/firebasejs/${sdkVersion}/firebase-app.js`),
             import(`https://www.gstatic.com/firebasejs/${sdkVersion}/firebase-auth.js`),
             import(`https://www.gstatic.com/firebasejs/${sdkVersion}/firebase-firestore.js`),
+            import(`https://www.gstatic.com/firebasejs/${sdkVersion}/firebase-functions.js`),
             import(`https://www.gstatic.com/firebasejs/${sdkVersion}/firebase-app-check.js`)
         ]);
 
@@ -52,6 +54,11 @@ async function initializeFirebaseClient() {
         const db = getFirestore(app);
         console.info('Firestore: OK');
 
+        initializationStage = 'Cloud Functions';
+        const functions = getFunctions(app, functionsRegion || 'us-central1');
+        const getAttemptReviewCallable = httpsCallable(functions, 'getAttemptReview');
+        console.info('Cloud Functions: OK');
+
         initializationStage = 'App Check';
         if (window.location.hostname.endsWith('.app.github.dev')) {
             self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
@@ -65,13 +72,14 @@ async function initializeFirebaseClient() {
         window.cbtFirebase = {
             app,
             auth,
+            functions,
             signInWithEmailAndPassword,
             onAuthStateChanged,
             signOut,
             db,
             async listDocuments(collectionName) {
                 const snapshot = await getDocs(collection(db, collectionName));
-                return snapshot.docs.map(document => ({ id: document.id, ...document.data() }));
+                return snapshot.docs.map(document => ({ ...document.data(), id: document.id }));
             },
             async getDocument(collectionName, id) {
                 const snapshot = await getDoc(doc(db, collectionName, id));
@@ -96,6 +104,10 @@ async function initializeFirebaseClient() {
             },
             async deleteDocument(collectionName, id) {
                 await deleteDoc(doc(db, collectionName, id));
+            },
+            async getAttemptReview(studentId, attemptId) {
+                const response = await getAttemptReviewCallable({ studentId, attemptId });
+                return response.data;
             },
             appCheck
         };

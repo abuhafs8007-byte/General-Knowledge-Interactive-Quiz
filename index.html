@@ -145,21 +145,23 @@
                 <div class="question-text" id="questionText"></div>
                 <div class="options" id="options"></div>
             </div>
-            <button id="clearAnswerBtn" class="clear-answer-btn" type="button">Clear Answer</button>
 
-            <div class="form-group question-jump">
-                <label for="questionSlider">Jump to Question:</label>
-                <input type="number" id="questionSlider" min="1" step="1" value="1">
-            </div>
-            <div id="questionPalette" class="question-palette" aria-label="Question Navigator"></div>
-
-            <div class="nav-buttons">
-                <button id="prevBtn" class="btn btn-prev">Previous Question</button>
-                <button id="nextBtn" class="btn">Next Question</button>
-            </div>
-            <div id="quizMessage" class="quiz-message"></div>
-
-            <button class="btn btn-secondary submit-btn" id="quitBtn">Submit Exam</button>
+            <aside class="question-navigation" aria-label="Question navigation">
+                <div class="form-group question-jump">
+                    <label for="questionSlider">Jump to Question:</label>
+                    <input type="number" id="questionSlider" min="1" step="1" value="1">
+                </div>
+                <div id="questionPalette" class="question-palette" aria-label="Question Navigator"></div>
+                <div class="exam-controls">
+                    <button id="clearAnswerBtn" class="clear-answer-btn" type="button">Clear Answer</button>
+                    <div class="nav-buttons">
+                        <button id="prevBtn" class="btn btn-prev">Previous Question</button>
+                        <button id="nextBtn" class="btn">Next Question</button>
+                    </div>
+                    <div id="quizMessage" class="quiz-message"></div>
+                    <button class="btn btn-secondary submit-btn" id="quitBtn">Submit Exam</button>
+                </div>
+            </aside>
         </div>
 
         <!-- Results Screen -->
@@ -222,9 +224,8 @@
 
             <button class="btn" id="restartBtn">Take Another Exam</button>
 
-            <button id="toggleReviewBtn" style="margin: 10px 0;" class="btn">⬇ Show Question Review ⬇</button>
-            <div id="quizReview" class="quiz-review"
-                style="display: none; border-top: 1px solid #ccc; padding-top: 10px;"></div>
+            <button id="toggleReviewBtn" style="margin: 10px 0;" class="btn" hidden>Review Answers</button>
+            <div id="quizReview" class="quiz-review" hidden></div>
 
         </div>
 

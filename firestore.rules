@@ -82,13 +82,15 @@ service cloud.firestore {
           'id', 'studentId', 'studentLookupId', 'studentName', 'name', 'className', 'class',
           'subjectId', 'subjectName', 'subject', 'status', 'score',
           'percentage', 'totalQuestions', 'answeredCount', 'unansweredCount',
-          'timeUsed', 'timestamp', 'dateStarted', 'dateCompleted', 'durationMinutes'
+          'timeUsed', 'timestamp', 'dateStarted', 'dateCompleted', 'durationMinutes',
+          'questions', 'answers'
         ]) &&
         data.keys().hasOnly([
             'id', 'studentId', 'studentLookupId', 'studentName', 'name', 'className', 'class',
           'subjectId', 'subjectName', 'subject', 'status', 'score',
           'percentage', 'totalQuestions', 'answeredCount', 'unansweredCount',
-          'timeUsed', 'timestamp', 'dateStarted', 'dateCompleted', 'durationMinutes'
+          'timeUsed', 'timestamp', 'dateStarted', 'dateCompleted', 'durationMinutes',
+          'questions', 'answers'
         ]) &&
         data.id == attemptId &&
         data.studentId is string && data.studentId.size() > 0 && data.studentId.size() <= 100 &&
@@ -112,6 +114,8 @@ service cloud.firestore {
         data.status == 'Completed' &&
         data.score is int && data.totalQuestions is int &&
         data.totalQuestions >= 1 && data.totalQuestions <= 40 &&
+        data.questions is list && data.questions.size() == data.totalQuestions &&
+        data.answers is list && data.answers.size() == data.totalQuestions &&
         data.score >= 0 && data.score <= data.totalQuestions &&
         data.percentage is int && data.percentage >= 0 && data.percentage <= 100 &&
         data.answeredCount is int && data.answeredCount >= 0 && data.answeredCount <= data.totalQuestions &&

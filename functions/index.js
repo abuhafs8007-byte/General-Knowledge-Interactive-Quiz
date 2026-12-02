@@ -86,3 +86,84 @@ exports.claimAttempt = onCall(functionOptions, async request => {
         return { claimed: true, alreadyClaimed: false, claimId };
     });
 });
+
+exports.getAttemptReview = onCall(functionOptions, async request => {
+    const studentId = normalizeStudentId(request.data && request.data.studentId);
+    const attemptId = request.data && request.data.attemptId;
+    if (!studentId || studentId.length > 100 || studentId.includes('/') ||
+        typeof attemptId !== 'string' || !attemptId.trim() || attemptId.length > 150) {
+        throw new HttpsError('invalid-argument', 'A valid Student ID and attempt ID are required.');
+    }
+
+    const lookupId = encodeURIComponent(studentId);
+    const lookupSnapshot = await db.collection('cbtStudentIdLookup').doc(lookupId).get();
+    if (!lookupSnapshot.exists) {
+        throw new HttpsError('permission-denied', 'This examination review is not available.');
+    }
+
+    const lookup = lookupSnapshot.data();
+    const studentRecordId = lookup.studentRecordId;
+    if (lookup.lookupId !== lookupId ||
+        normalizeStudentId(lookup.studentId) !== studentId ||
+        normalizeStudentId(lookup.recordStudentId) !== studentId ||
+        typeof studentRecordId !== 'string' || !studentRecordId.trim() || studentRecordId.includes('/')) {
+        throw new HttpsError('permission-denied', 'This examination review is not available.');
+    }
+
+    const [studentSnapshot, attemptSnapshot, settingsSnapshot] = await Promise.all([
+        db.collection('cbtStudents').doc(studentRecordId).get(),
+        db.collection('cbtAttempts').doc(attemptId.trim()).get(),
+        db.collection('cbtSettings').doc('platform').get()
+    ]);
+    if (!studentSnapshot.exists || !attemptSnapshot.exists) {
+        throw new HttpsError('not-found', 'The submitted examination review could not be found.');
+    }
+    if (!settingsSnapshot.exists || settingsSnapshot.data().allowAnswerReview !== true) {
+        throw new HttpsError('failed-precondition', 'Answer review is currently disabled.');
+    }
+
+    const student = studentSnapshot.data();
+    const studentClass = String(student.className || student.class || '').trim();
+    if (normalizeStudentId(student.studentId || student.id) !== studentId ||
+        student.name !== lookup.name || studentClass !== lookup.className) {
+        throw new HttpsError('permission-denied', 'This examination review is not available.');
+    }
+
+    const attempt = attemptSnapshot.data();
+    const questions = attempt.questions;
+    const answers = attempt.answers;
+    const totalQuestions = Number(attempt.totalQuestions);
+    const validSnapshot = Array.isArray(questions) &&
+        Array.isArray(answers) &&
+        Number.isInteger(totalQuestions) &&
+        totalQuestions > 0 &&
+        questions.length === totalQuestions &&
+        answers.length === totalQuestions &&
+        questions.every(question =>
+            question &&
+            typeof question.q === 'string' &&
+            Array.isArray(question.opts) &&
+            question.opts.length === 4 &&
+            question.opts.every(option => typeof option === 'string') &&
+            Number.isInteger(question.ans) &&
+            question.ans >= 0 &&
+            question.ans < question.opts.length
+        ) &&
+        answers.every(answer =>
+            answer === null ||
+            (Number.isInteger(answer) && answer >= 0 && answer < 4)
+        );
+
+    if (attempt.status !== 'Completed' ||
+        normalizeStudentId(attempt.studentId) !== studentId ||
+        attempt.studentLookupId !== lookupId ||
+        !validSnapshot) {
+        throw new HttpsError('permission-denied', 'This examination review is not available.');
+    }
+
+    return {
+        attemptId: attemptSnapshot.id,
+        questions: questions.map(({ q, opts, ans }) => ({ q, opts, ans })),
+        answers
+    };
+});
